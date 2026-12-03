@@ -169,3 +169,12 @@ Software, schemi, indici e apparati editoriali sono distribuiti con licenza
 LGPL-2.1-or-later. I testi normativi riprodotti sono atti ufficiali dello Stato
 italiano e mantengono l'indicazione della fonte. Vedere [LICENSE](LICENSE),
 [NOTICE](NOTICE) e il [perimetro normativo](docs/perimetro-normativo.md).
+
+### Solutore dei cinematismi locali in muratura
+
+Il sottopercorso `structural-codes/solvers/masonry-mechanisms` espone il
+solutore TypeScript riutilizzato da OCFEM, senza dipendenze dal viewer o dal
+corpus. Le funzioni `analyseMechanism`, `createOscillator` e
+`verifyMechanismSeismic` analizzano il cinematismo e le verifiche sismiche.
+È un’implementazione di calcolo distinta dalla trascrizione normativa e non
+modifica fonti, dati o API del corpus.

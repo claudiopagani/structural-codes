@@ -78,6 +78,8 @@ const requiredFiles = [
   "dist/schema/index.d.ts",
   "dist/lib/index.js",
   "dist/lib/index.d.ts",
+  "dist/solvers/masonry-mechanisms/index.js",
+  "dist/solvers/masonry-mechanisms/index.d.ts",
   "schemas/corpus-v2.schema.json",
   "schemas/corpus-assets-v2.schema.json",
   "corpus/manifest.json",
@@ -176,6 +178,7 @@ import {
   sourceRegistryV2Schema,
 } from "structural-codes";
 import { sha256OfText } from "structural-codes/lib";
+import { analyseOverturning } from "structural-codes/solvers/masonry-mechanisms";
 import corpusManifest from "structural-codes/corpus/manifest.json" with { type: "json" };
 import ntcUnit from "structural-codes/corpus/units/ntc2018/4.1.json" with { type: "json" };
 import circUnit from "structural-codes/corpus/units/circ2019/c4.1.json" with { type: "json" };
@@ -192,6 +195,10 @@ assert.equal(compareCanonicalUnits(ntcUnit, ntcUnit), 0);
 assert.equal(findIncomingRelations([ntcUnit, circUnit], ntcUnit.id).length, 1);
 assert.equal(sourceRegistryV2Schema.parse(registry).registryVersion, 2);
 assert.equal(sha256OfText("structural-codes").length, 64);
+assert.equal(analyseOverturning({
+  gamma: 20, layers: [{ height: 2, thickness: 0.5 }],
+  topLoad: { vertical: 0, horizontal: 0, eccentricity: 0 }, intermediateLoads: [],
+}).alpha0, 0.25);
 `;
   await writeFile(join(consumerRoot, "consumer.mjs"), runtimeConsumer, "utf8");
   run(process.execPath, ["consumer.mjs"], { cwd: consumerRoot, capture: false });
@@ -203,6 +210,10 @@ import {
   type StructuralCodesDocumentId,
 } from "structural-codes";
 import { sha256OfText } from "structural-codes/lib";
+
+import { analyseMechanism, type MechanismInput } from "structural-codes/solvers/masonry-mechanisms";
+declare const mechanism: MechanismInput;
+void analyseMechanism(mechanism);
 
 declare const units: CanonicalUnitLike[];
 const index: ReadonlyMap<string, CanonicalUnitLike> = createUnitIndex(units);
