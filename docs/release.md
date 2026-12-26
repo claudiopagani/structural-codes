@@ -48,7 +48,22 @@ Il tarball core contiene build ESM, tipi, corpus, schemi, registro, README,
 licenza e notice. Il tarball viewer contiene il componente React, le
 annotazioni, gli stili e il generatore con i relativi tipi e documentazione.
 
-## Pubblicare i tarball verificati
+## Pubblicare da GitHub Actions
+
+In **Settings → Trusted publishing** di entrambi i package su npmjs.com,
+autorizzare GitHub Actions per l'utente `claudiopagani`, repository
+`structural-codes` e file `publish-npm.yml`. Abilitare **npm publish**.
+La configurazione richiede la 2FA di un maintainer npm.
+[Guida npm al Trusted Publishing](https://docs.npmjs.com/trusted-publishers/).
+
+Dopo il completamento della CI del tag, pubblicare la release stabile su
+GitHub. Il workflow **Publish npm** usa i due tarball prodotti da quella CI.
+Per un tag precedente al workflow, come `v1.0.0`, dopo aver pubblicato la
+release GitHub avviare **Publish npm** dal ramo `master` con il tag della
+release e l'opzione `publish` attiva. Con `publish` disattivata il workflow
+verifica i tarball senza inviarli a npm.
+
+## Pubblicare i tarball da terminale
 
 Per la 1.0.0, usare i file prodotti dal gate completo sul commit destinato al tag
 `v1.0.0`:

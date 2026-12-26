@@ -1,0 +1,96 @@
+name: Publish npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable release tag, for example v1.0.0
+        required: true
+        type: string
+      publish:
+        description: Publish verified packages to npm
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-npm-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      PUBLISH_REQUESTED: ${{ github.event_name == 'release' || inputs.publish }}
+    steps:
+      - name: Fetch packages from the successful tag CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a stable tag in the form vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          if [[ "$PUBLISH_REQUESTED" == true ]]; then
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
+              | jq -e '(.isDraft or .isPrerelease) | not' > /dev/null
+          fi
+          commit_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$RELEASE_TAG" \
+            --commit "$commit_sha" --event push --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run_id" ]]; then
+            echo "No successful tag CI run for $RELEASE_TAG at $commit_sha." >&2
+            exit 1
+          fi
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name structural-codes-release \
+            --dir "$RUNNER_TEMP/npm-release"
+
+      - name: Verify the packed package names and versions
+        run: |
+          version=${RELEASE_TAG#v}
+          for package in structural-codes structural-codes-viewer; do
+            tarball="$RUNNER_TEMP/npm-release/$package-$version.tgz"
+            tar -xOzf "$tarball" package/package.json \
+              | jq -e --arg name "$package" --arg version "$version" '.name == $name and .version == $version'
+          done
+
+      - uses: actions/setup-node@v6
+        if: env.PUBLISH_REQUESTED == 'true'
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Publish with npm Trusted Publishing
+        if: env.PUBLISH_REQUESTED == 'true'
+        run: |
+          version=${RELEASE_TAG#v}
+          for package in structural-codes structural-codes-viewer; do
+            tarball="$RUNNER_TEMP/npm-release/$package-$version.tgz"
+            published_versions=$(npm view "$package" versions --json --prefer-online)
+            if jq -e --arg version "$version" 'index($version) != null' <<< "$published_versions" > /dev/null; then
+              remote_integrity=$(npm view "$package@$version" dist.integrity --prefer-online)
+              local_integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w 0)"
+              if [[ "$remote_integrity" != "$local_integrity" ]]; then
+                echo "$package@$version already exists with different contents." >&2
+                exit 1
+              fi
+              echo "$package@$version is already published with the same contents."
+              continue
+            fi
+            npm publish "$tarball" --access public --ignore-scripts --tag latest
+          done
