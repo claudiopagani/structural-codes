@@ -92,5 +92,11 @@ jobs:
               echo "$package@$version is already published with the same contents."
               continue
             fi
-            npm publish "$tarball" --access public --ignore-scripts --tag latest
+            publish_log="$RUNNER_TEMP/npm-publish-$package.log"
+            if ! npm publish "$tarball" --access public --ignore-scripts --tag latest \
+              --loglevel=verbose > "$publish_log" 2>&1; then
+              sed -n '/^npm verbose oidc /p; /^npm error /p' "$publish_log" >&2
+              exit 1
+            fi
+            echo "npm accepted $package@$version."
           done
