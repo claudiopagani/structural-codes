@@ -15,4 +15,5 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 await mkdir(outputDirectory, { recursive: true });
 await cp(join(viewerRoot, "shared", "styles.css"), join(outputDirectory, "styles.css"));
 await cp(join(viewerRoot, "shared", "generate-artifacts.mjs"), join(outputDirectory, "generate-artifacts.mjs"));
+await cp(join(viewerRoot, "shared", "generate-artifacts-cli.mjs"), join(outputDirectory, "generate-artifacts-cli.mjs"));
 console.log(`library build: ${outputDirectory}`);

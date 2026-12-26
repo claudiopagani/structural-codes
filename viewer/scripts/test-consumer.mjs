@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -33,7 +33,7 @@ if (!corePack && !viewerPack) {
 }
 if (!corePack || !viewerPack) throw new Error("Specificare entrambi i tarball, core e viewer.");
 
-const temporaryRoot = await mkdtemp(join(tmpdir(), "structural-codes-viewer-consumer-"));
+const temporaryRoot = await mkdtemp(join(await realpath(tmpdir()), "structural-codes-viewer-consumer-"));
 let server;
 try {
   const consumer = join(temporaryRoot, "consumer");
@@ -71,7 +71,13 @@ export default function Page() { return <PublicViewerApiSmoke />; }
   const consumerAsset = join(consumer, "public", "assets", "consumer.txt");
   await mkdir(join(consumer, "public", "assets"), { recursive: true });
   await writeFile(consumerAsset, "Risorsa del consumer");
-  npm(["run", "generate:corpus"], consumer);
+  const generationOutput = npm(["run", "generate:corpus"], consumer);
+  const manifestPath = join(consumer, "public", "data", "codes", "manifest.json");
+  const generatedManifest = await readFile(manifestPath, "utf8").then(JSON.parse).catch((cause) => {
+    throw new Error(`Manifest assente o illeggibile dopo generate:corpus: ${manifestPath}\n${generationOutput}`, { cause });
+  });
+  assert.equal(generatedManifest.formatVersion, 2);
+  assert.equal(generatedManifest.chunkProfile, "reader");
   assert.equal(await readFile(consumerAsset, "utf8"), "Risorsa del consumer");
   npm(["run", "build"], consumer);
   server = spawn(process.execPath, [join(consumer, "node_modules", "next", "dist", "bin", "next"), "start", "--hostname", "127.0.0.1", "--port", "0"], {

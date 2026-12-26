@@ -33,13 +33,15 @@ test("i tarball rispettano il boundary core/viewer", async () => {
     "package-dist/NormativeViewer.js", "package-dist/NormativeViewer.d.ts",
     "package-dist/annotations/index.js", "package-dist/annotations/index.d.ts",
     "package-dist/corpusData.js", "package-dist/corpusData.d.ts",
-    "package-dist/styles.css", "package-dist/generate-artifacts.mjs",
+    "package-dist/styles.css", "package-dist/generate-artifacts.mjs", "package-dist/generate-artifacts-cli.mjs",
   ];
 
   assert.equal(rootFiles.some((path) => path.startsWith("viewer/")), false);
   assert.equal(rootFiles.some((path) => path.startsWith("dist/solvers/")), false);
   assert.equal(Object.keys(rootPackage.exports).some((path) => path.startsWith("./solvers/")), false);
   for (const path of requiredViewerFiles) assert.equal(viewerFiles.includes(path), true, `file pubblico assente: ${path}`);
+  assert.equal(viewerPackage.bin["structural-codes-viewer"], "./package-dist/generate-artifacts-cli.mjs");
+  assert.equal(viewerPackage.exports["./generate-artifacts"], "./package-dist/generate-artifacts.mjs");
   assert.equal(viewerFiles.some((path) => path.includes("corpus/units/") || path.includes("corpus/assets/")), false);
   assert.equal(viewerFiles.some((path) => path.includes("pdfjs-dist") || path.startsWith("worker/") || path.startsWith("app/")), false);
   assert.equal(viewerFiles.some((path) => /server\/|chatntc|embedding|semantic|AISettings|LocalAIConfiguration|LocalChatTransport|providerRegistry/iu.test(path)), false);

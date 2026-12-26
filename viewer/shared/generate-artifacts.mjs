@@ -1,10 +1,9 @@
-#!/usr/bin/env node
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs, promisify } from "node:util";
+import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
 import { buildSearchIndexPayload } from "./searchEngine.js";
 import { buildCrossReferenceIndexPayload } from "./crossReferences.js";
@@ -250,14 +249,4 @@ export async function generateArtifacts({
   }
   const manifestWritten = await writeJson(dataOutput, join(dataOutput, "manifest.json"), manifest);
   return { manifest, artifactFingerprintSha256, units: allUnits.length, chunks: chunkInventory.length, relations: relations.length, diagnostics: diagnostics.length, manifestBytes: manifestWritten.bytes, figureBytes: copiedFigureBytes };
-}
-
-const invokedFile = process.argv[1] ? await realpath(resolve(process.argv[1])).catch(() => null) : null;
-if (invokedFile === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: {
-    source: { type: "string" }, output: { type: "string" }, assets: { type: "string" },
-    profile: { type: "string" }, versioned: { type: "boolean" }, compress: { type: "boolean" },
-  } });
-  const result = await generateArtifacts({ sourcePackage: values.source, outputDirectory: values.output, assetOutputDirectory: values.assets, profile: values.profile, versioned: values.versioned, precompress: values.compress });
-  console.log(`generate-artifacts: ${result.units} unità in ${result.chunks} chunk; ${result.relations} relazioni esplicite; artifact sha256 ${result.artifactFingerprintSha256}`);
 }

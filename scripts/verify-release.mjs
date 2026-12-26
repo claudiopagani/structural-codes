@@ -96,7 +96,7 @@ const viewerFiles = [
   "package-dist/NormativeViewer.js", "package-dist/NormativeViewer.d.ts",
   "package-dist/annotations/index.js", "package-dist/annotations/index.d.ts",
   "package-dist/corpusData.js", "package-dist/corpusData.d.ts",
-  "package-dist/styles.css", "package-dist/generate-artifacts.mjs",
+  "package-dist/styles.css", "package-dist/generate-artifacts.mjs", "package-dist/generate-artifacts-cli.mjs",
 ];
 
 function packAndVerify(cwd, manifest, requiredFiles) {
