@@ -12,10 +12,10 @@ editoriale.
 > verificare sempre gli atti indicati nel
 > [source registry](sources/registry/sources.v2.json).
 
-## Stato della prerelease
+## Versione e stato del corpus
 
-La versione pubblicata su npm dei package è `0.1.0-beta.4`. Il corpus contiene
-1.055 unità NTC e 690 unità della Circolare. La nuova introduzione di C8.7.4.2
+Questa documentazione descrive la versione `1.0.0` dei due package. Il corpus
+contiene 1.055 unità NTC e 690 unità della Circolare. L’introduzione di C8.7.4.2
 è in attesa di verifica umana: l'unità e la review della Circolare sono `draft`.
 Le altre unità conservano lo stato `verified`. Questa verifica non costituisce
 una seconda review indipendente né un'approvazione ufficiale.
@@ -24,11 +24,10 @@ I 302 collegamenti Circolare → NTC sono relazioni esplicite ancora `proposed`.
 Le corrispondenze ricavate dalla sola numerazione restano diagnostiche e non
 sono usate come fonte canonica.
 
-`beta` indica una prerelease del software: schema e API pubbliche possono ancora
-ricevere modifiche breaking dichiarate. Le versioni dello schema canonico sono
-indipendenti da quelle dei package. I criteri di promozione sono descritti in
-[docs/release.md](docs/release.md) e riguardano esclusivamente la stabilità di
-questo progetto pubblico.
+I package seguono SemVer. Le versioni dello schema canonico, dei formati degli
+artefatti e lo stato della revisione editoriale sono indicati separatamente.
+La procedura per costruire, verificare e pubblicare i due package è in
+[docs/release.md](docs/release.md).
 
 ## Cosa contiene
 
@@ -43,7 +42,7 @@ derivati rigenerabili e non va modificato direttamente.
 ## Package `structural-codes`
 
 ```bash
-npm install structural-codes@beta
+npm install structural-codes@1.0.0
 ```
 
 Il runtime richiede Node.js `^22.13.0 || >=24.0.0`. L'entry point è ESM e non
@@ -80,12 +79,21 @@ Il viewer offre modalità NTC, Circolare e combinata, ricerca lazy, navigazione
 per riferimenti e resa di formule, tabelle e figure. Può funzionare come
 applicazione standalone oppure come componente React installabile.
 
+Per integrare il viewer in un’applicazione React, installare entrambi i package
+e generare i dati pubblici dalla directory dell’applicazione:
+
+```bash
+npm install structural-codes@1.0.0 structural-codes-viewer@1.0.0
+npx structural-codes-viewer --profile reader --versioned \
+  --output public/data/codes --assets public/assets/structural-codes
+```
+
 ```tsx
 import { NormativeViewer } from "structural-codes-viewer";
 import "structural-codes-viewer/styles.css";
 
 export function Normativa() {
-  return <NormativeViewer defaultMode="combined" dataBaseUrl="/data/codes" />;
+  return <NormativeViewer defaultMode="combined" dataBaseUrl="/data/codes" assetsBaseUrl="/assets/structural-codes" />;
 }
 ```
 
@@ -144,17 +152,15 @@ Le regole editoriali sono in [AGENTS.md](AGENTS.md), nella
 
 ```bash
 npm ci
-npm run check
-npm run release:verify
-npm --prefix viewer run pack:verify
-npm --prefix viewer run test:consumer
+npm run viewer:install
+npm run release:verify -- --pack-destination ./tmp/release-1.0.0
 ```
 
-`release:verify` valida corpus ed evidence locale, esegue typecheck, lint,
-test e audit, costruisce il package core, ispeziona dry-run e tarball reale e
-prova runtime e tipi in un consumer temporaneo. I comandi viewer verificano il
-secondo tarball e un'applicazione consumer pulita con l'API generica del viewer.
-Nessun comando pubblica automaticamente.
+Prima del gate completo, acquisire i PDF registrati ed estrarre i campioni
+di evidence indicati nella [procedura di rilascio](docs/release.md). Il gate
+valida il corpus, esegue typecheck, lint, test e audit, verifica il contenuto
+dei due tarball e li installa in un’applicazione temporanea. La directory di
+destinazione riceve i tarball esatti che hanno superato la verifica.
 
 ## Contribuire
 
@@ -169,12 +175,3 @@ Software, schemi, indici e apparati editoriali sono distribuiti con licenza
 LGPL-2.1-or-later. I testi normativi riprodotti sono atti ufficiali dello Stato
 italiano e mantengono l'indicazione della fonte. Vedere [LICENSE](LICENSE),
 [NOTICE](NOTICE) e il [perimetro normativo](docs/perimetro-normativo.md).
-
-### Solutore dei cinematismi locali in muratura
-
-Il sottopercorso `structural-codes/solvers/masonry-mechanisms` espone il
-solutore TypeScript riutilizzato da OCFEM, senza dipendenze dal viewer o dal
-corpus. Le funzioni `analyseMechanism`, `createOscillator` e
-`verifyMechanismSeismic` analizzano il cinematismo e le verifiche sismiche.
-È un’implementazione di calcolo distinta dalla trascrizione normativa e non
-modifica fonti, dati o API del corpus.

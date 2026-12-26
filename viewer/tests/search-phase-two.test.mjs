@@ -20,7 +20,8 @@ async function dataJson(path) {
 }
 
 async function engine() {
-  return createSearchEngine(await dataJson("/data/codes/search-index.json"));
+  const manifest = await dataJson("/data/codes/manifest.json");
+  return createSearchEngine(await dataJson(manifest.searchIndexPath));
 }
 
 function fixtureUnit({ id, numbering, title, segments, document = "ntc2018" }) {
@@ -38,7 +39,8 @@ function fixtureUnit({ id, numbering, title, segments, document = "ntc2018" }) {
 }
 
 test("l’indice v4 contiene segmenti, target asset, riferimenti e posting list compatti", async () => {
-  const index = await dataJson("/data/codes/search-index.json");
+  const manifest = await dataJson("/data/codes/manifest.json");
+  const index = await dataJson(manifest.searchIndexPath);
   assert.equal(index.formatVersion, 4);
   assert.match(index.normalization, /block and asset targets/iu);
   assert.equal(index.units.length, 1745);

@@ -23,8 +23,8 @@ export interface Evidence {
   printedPage: string | null;
   region?: { x: number; y: number; width: number; height: number } | null;
   transformations?: Array<{ operation: string; note: string }>;
-  rawSha256: string;
-  normalizedSha256: string;
+  rawSha256?: string;
+  normalizedSha256?: string;
 }
 
 export interface CorpusBlock {
@@ -35,9 +35,9 @@ export interface CorpusBlock {
   listLevel?: number;
   indentLevel?: number;
   text?: {
-    raw: string;
+    raw?: string;
     normalized: string;
-    normalizationVersion: string;
+    normalizationVersion?: string;
     inline?: InlineSegment[];
     paragraphs?: TextParagraph[];
   };
@@ -129,6 +129,7 @@ export interface DocumentMetadata {
 }
 export interface CorpusManifest {
   formatVersion: 2;
+  chunkProfile?: "reader" | "editorial";
   generatedAt: string;
   structuralCodesVersion: string;
   schemaVersion: string;
@@ -166,7 +167,7 @@ export interface CorpusManifest {
 }
 export interface DocumentIndex { formatVersion: 2; structuralCodesVersion: string; document: DocumentId; units: UnitSummary[]; }
 export interface CorpusChunk {
-  formatVersion: 2;
+  formatVersion: 2 | 3;
   structuralCodesVersion: string;
   schemaVersion: string;
   document: DocumentId;
@@ -355,14 +356,22 @@ export function viewerDocumentSummary(manifest: CorpusManifest, mode: ViewerMode
     chunks: manifest.chunks.filter((chunk) => chunk.document === document).length,
   };
 }
-export function loadManifest(dataBaseUrl = "/data/codes") {
-  return fetchJson<CorpusManifest>(resolveDataPath("/data/codes/manifest.json", dataBaseUrl));
+export async function loadManifest(dataBaseUrl = "/data/codes") {
+  const manifest = await fetchJson<CorpusManifest>(resolveDataPath("/data/codes/manifest.json", dataBaseUrl));
+  if (manifest?.formatVersion !== 2) throw new Error("Formato del manifest del corpus non supportato.");
+  return manifest;
 }
-export function loadDocumentIndex(manifest: CorpusManifest, document: DocumentId, dataBaseUrl = "/data/codes") {
-  return fetchJson<DocumentIndex>(resolveDataPath(manifest.documents[document].indexPath, dataBaseUrl));
+export async function loadDocumentIndex(manifest: CorpusManifest, document: DocumentId, dataBaseUrl = "/data/codes") {
+  const index = await fetchJson<DocumentIndex>(resolveDataPath(manifest.documents[document].indexPath, dataBaseUrl));
+  if (index?.formatVersion !== 2 || index.document !== document || index.structuralCodesVersion !== manifest.structuralCodesVersion) {
+    throw new Error(`Indice ${document} incompatibile con il manifest del corpus.`);
+  }
+  return index;
 }
-export function loadChunk(path: string, dataBaseUrl = "/data/codes") {
-  return fetchJson<CorpusChunk>(resolveDataPath(path, dataBaseUrl));
+export async function loadChunk(path: string, dataBaseUrl = "/data/codes") {
+  const chunk = await fetchJson<CorpusChunk>(resolveDataPath(path, dataBaseUrl));
+  if (chunk?.formatVersion !== 2 && chunk?.formatVersion !== 3) throw new Error(`Formato del chunk non supportato: ${path}`);
+  return chunk;
 }
 export function loadRelations(manifest: CorpusManifest, dataBaseUrl = "/data/codes") {
   return fetchJson<RelationsIndex>(resolveDataPath(manifest.relationsPath, dataBaseUrl));

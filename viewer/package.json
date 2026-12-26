@@ -1,6 +1,6 @@
 {
   "name": "structural-codes-viewer",
-  "version": "0.1.0-beta.4",
+  "version": "1.0.0",
   "description": "Reference React UI and deterministic artifact client for the structural-codes corpus.",
   "license": "LGPL-2.1-or-later",
   "homepage": "https://github.com/claudiopagani/structural-codes#readme",
@@ -36,7 +36,11 @@
     }
   },
   "publishConfig": {"access": "public"},
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
   "allowScripts": {
+    "fsevents@2.3.3": true,
     "unrs-resolver@1.11.1": true
   },
   "scripts": {
@@ -46,7 +50,7 @@
     "test:consumer": "node scripts/test-consumer.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dev": "npm run sync:corpus && vinext dev",
-    "build": "npm run sync:corpus && vinext build",
+    "build": "npm run sync:corpus -- --compress && vinext build",
     "start": "vinext start",
     "performance:baseline": "npm run build && node scripts/performance-baseline.mjs",
     "performance:search": "npm run sync:corpus && node scripts/search-performance.mjs",

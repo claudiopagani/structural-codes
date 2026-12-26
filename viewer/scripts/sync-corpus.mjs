@@ -8,6 +8,9 @@ const result = await generateArtifacts({
   sourcePackage: "structural-codes",
   outputDirectory: join(viewerRoot, "public", "data", "codes"),
   assetOutputDirectory: join(viewerRoot, "public", "assets"),
+  profile: "reader",
+  versioned: true,
+  precompress: process.argv.includes("--compress"),
 });
 
 const pdfWorkerFile = fileURLToPath(import.meta.resolve("pdfjs-dist/build/pdf.worker.min.mjs"));

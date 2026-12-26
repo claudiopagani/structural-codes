@@ -10,9 +10,10 @@ async function dataJson(path) {
 
 test("il deep link risolve direttamente il chunk iniziale in NTC e Circolare", async () => {
   const { createDocumentLookup, initialUnitForIndex } = await import("../package-dist/corpusData.js");
+  const manifest = await dataJson("/data/codes/manifest.json");
   const [ntc, circ] = await Promise.all([
-    dataJson("/data/codes/ntc2018/index.json"),
-    dataJson("/data/codes/circ2019/index.json"),
+    dataJson(manifest.documents.ntc2018.indexPath),
+    dataJson(manifest.documents.circ2019.indexPath),
   ]);
   for (const [index, targetPosition] of [[ntc, 640], [circ, 410]]) {
     const target = index.units[targetPosition];

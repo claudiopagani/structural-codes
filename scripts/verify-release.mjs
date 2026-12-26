@@ -1,11 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { CANONICAL_UNIT_SCHEMA_VERSION as sourceCanonicalUnitSchemaVersion } from "../dist/index.js";
+import { parseArgs } from "node:util";
+import { verifyInventory } from "./lib/release-inventory.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
+const viewerRoot = join(repositoryRoot, "viewer");
+const { values: options } = parseArgs({ options: {
+  "core-only": { type: "boolean" },
+  "viewer-built": { type: "boolean" },
+  "pack-destination": { type: "string" },
+} });
 const packageManifest = JSON.parse(
   await readFile(join(repositoryRoot, "package.json"), "utf8"),
 );
@@ -63,9 +71,7 @@ function parsePackJson(raw, label) {
   return record;
 }
 
-const forbiddenPath =
-  /(^|\/)(?:viewer|scripts|src|tests|fixtures|docs|raw-sources|evidence|review|tmp|\.audit-private|node_modules|\.github)(?:\/|$)|(^|\/)\.env(?:\.|$)|\.(?:log|pdf|tgz|tsbuildinfo|pyc)$/iu;
-const requiredFiles = [
+const coreFiles = [
   "LICENSE",
   "NOTICE",
   "README.md",
@@ -78,8 +84,6 @@ const requiredFiles = [
   "dist/schema/index.d.ts",
   "dist/lib/index.js",
   "dist/lib/index.d.ts",
-  "dist/solvers/masonry-mechanisms/index.js",
-  "dist/solvers/masonry-mechanisms/index.d.ts",
   "schemas/corpus-v2.schema.json",
   "schemas/corpus-assets-v2.schema.json",
   "corpus/manifest.json",
@@ -87,43 +91,23 @@ const requiredFiles = [
   "corpus/units/circ2019/c4.1.json",
   "sources/registry/sources.v2.json",
 ];
+const viewerFiles = [
+  "LICENSE", "NOTICE", "README.md", "package.json",
+  "package-dist/NormativeViewer.js", "package-dist/NormativeViewer.d.ts",
+  "package-dist/annotations/index.js", "package-dist/annotations/index.d.ts",
+  "package-dist/corpusData.js", "package-dist/corpusData.d.ts",
+  "package-dist/styles.css", "package-dist/generate-artifacts.mjs",
+];
 
-function verifyInventory(record, label) {
-  if (record.name !== "structural-codes") {
-    fail(`${label}: nome inatteso ${String(record.name)}`);
+function packAndVerify(cwd, manifest, requiredFiles) {
+  if (manifest.private === true || manifest.publishConfig?.access !== "public") {
+    fail(`${manifest.name}: configurazione di pubblicazione non pubblica`);
   }
-  if (record.version !== packageManifest.version) {
-    fail(`${label}: versione inattesa ${String(record.version)}`);
-  }
-  if (!/-(?:alpha|beta|rc)\./u.test(record.version)) {
-    fail(`${label}: la prima pubblicazione deve restare una prerelease SemVer`);
-  }
-  const paths = record.files.map(({ path }) => path.replaceAll("\\", "/"));
-  const pathSet = new Set(paths);
-  for (const required of requiredFiles) {
-    if (!pathSet.has(required)) fail(`${label}: file richiesto assente ${required}`);
-  }
-  const forbidden = paths.filter((path) => forbiddenPath.test(path));
-  if (forbidden.length > 0) {
-    fail(`${label}: file vietati: ${forbidden.join(", ")}`);
-  }
-  if (paths.some((path) => path.startsWith("viewer/"))) {
-    fail(`${label}: il viewer non deve entrare nel package runtime`);
-  }
-  return paths;
-}
-
-try {
-  if (packageManifest.private === true) fail("package.json contiene ancora private:true");
-  if (packageManifest.publishConfig?.access !== "public") {
-    fail("publishConfig.access deve essere public");
-  }
-
   const dryRun = parsePackJson(
-    runNpm(["pack", "--dry-run", "--json", "--ignore-scripts"]),
+    runNpm(["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd }),
     "dry-run",
   );
-  const dryPaths = verifyInventory(dryRun, "dry-run");
+  const dryPaths = verifyInventory(dryRun, "dry-run", manifest, requiredFiles);
 
   const packed = parsePackJson(
     runNpm([
@@ -132,10 +116,10 @@ try {
       "--ignore-scripts",
       "--pack-destination",
       temporaryRoot,
-    ]),
+    ], { cwd }),
     "tarball",
   );
-  const packedPaths = verifyInventory(packed, "tarball");
+  const packedPaths = verifyInventory(packed, "tarball", manifest, requiredFiles);
   const tarball = resolve(temporaryRoot, packed.filename);
   const tarEntries = run("tar", ["-tf", tarball])
     .split(/\r?\n/u)
@@ -143,17 +127,20 @@ try {
   const actualFiles = tarEntries
     .filter((entry) => !entry.endsWith("/"))
     .map((entry) => entry.replace(/^package\//u, ""));
-  const actualSet = new Set(actualFiles);
+  const inventory = JSON.stringify(packedPaths.sort());
+  if (JSON.stringify(dryPaths.sort()) !== inventory || JSON.stringify(actualFiles.sort()) !== inventory) {
+    fail(`${manifest.name}: dry-run e tarball reale hanno inventari diversi`);
+  }
+  return { packed, packedPaths, tarball };
+}
 
-  for (const path of packedPaths) {
-    if (!actualSet.has(path)) fail(`tarball reale privo di ${path}`);
+try {
+  if (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== `v${packageManifest.version}`) {
+    fail(`il tag ${process.env.GITHUB_REF_NAME} deve coincidere con v${packageManifest.version}`);
   }
-  if (actualFiles.some((path) => forbiddenPath.test(path))) {
-    fail("il tarball reale contiene un percorso vietato");
-  }
-  if (dryPaths.length !== packedPaths.length) {
-    fail("dry-run e tarball reale hanno inventari diversi");
-  }
+  runNpm(["run", "build:package"], { capture: false });
+  const { CANONICAL_UNIT_SCHEMA_VERSION: sourceCanonicalUnitSchemaVersion } = await import("../dist/index.js");
+  const { packed, packedPaths, tarball } = packAndVerify(repositoryRoot, packageManifest, coreFiles);
 
   const consumerRoot = join(temporaryRoot, "consumer");
   await mkdir(consumerRoot, { recursive: true });
@@ -178,7 +165,6 @@ import {
   sourceRegistryV2Schema,
 } from "structural-codes";
 import { sha256OfText } from "structural-codes/lib";
-import { analyseOverturning } from "structural-codes/solvers/masonry-mechanisms";
 import corpusManifest from "structural-codes/corpus/manifest.json" with { type: "json" };
 import ntcUnit from "structural-codes/corpus/units/ntc2018/4.1.json" with { type: "json" };
 import circUnit from "structural-codes/corpus/units/circ2019/c4.1.json" with { type: "json" };
@@ -195,10 +181,6 @@ assert.equal(compareCanonicalUnits(ntcUnit, ntcUnit), 0);
 assert.equal(findIncomingRelations([ntcUnit, circUnit], ntcUnit.id).length, 1);
 assert.equal(sourceRegistryV2Schema.parse(registry).registryVersion, 2);
 assert.equal(sha256OfText("structural-codes").length, 64);
-assert.equal(analyseOverturning({
-  gamma: 20, layers: [{ height: 2, thickness: 0.5 }],
-  topLoad: { vertical: 0, horizontal: 0, eccentricity: 0 }, intermediateLoads: [],
-}).alpha0, 0.25);
 `;
   await writeFile(join(consumerRoot, "consumer.mjs"), runtimeConsumer, "utf8");
   run(process.execPath, ["consumer.mjs"], { cwd: consumerRoot, capture: false });
@@ -210,10 +192,6 @@ import {
   type StructuralCodesDocumentId,
 } from "structural-codes";
 import { sha256OfText } from "structural-codes/lib";
-
-import { analyseMechanism, type MechanismInput } from "structural-codes/solvers/masonry-mechanisms";
-declare const mechanism: MechanismInput;
-void analyseMechanism(mechanism);
 
 declare const units: CanonicalUnitLike[];
 const index: ReadonlyMap<string, CanonicalUnitLike> = createUnitIndex(units);
@@ -244,6 +222,23 @@ void sha256OfText("types");
   console.log(
     `release-package: ${packedPaths.length} file, ${packed.size} byte packed, ${packed.unpackedSize} byte unpacked; consumer runtime e tipi validi`,
   );
+  const verifiedTarballs = [packed.filename];
+  if (!options["core-only"]) {
+    const viewerManifest = JSON.parse(await readFile(join(viewerRoot, "package.json"), "utf8"));
+    if (viewerManifest.version !== packageManifest.version) fail("le versioni core e viewer devono coincidere");
+    if (!options["viewer-built"]) runNpm(["run", "build:library"], { cwd: viewerRoot, capture: false });
+    const viewerPack = packAndVerify(viewerRoot, viewerManifest, viewerFiles);
+    runNpm(["run", "test:consumer", "--", tarball, viewerPack.tarball], { cwd: viewerRoot, capture: false });
+    verifiedTarballs.push(viewerPack.packed.filename);
+  }
+  if (options["pack-destination"]) {
+    const destination = resolve(options["pack-destination"]);
+    await mkdir(destination, { recursive: true });
+    for (const filename of verifiedTarballs) {
+      await copyFile(join(temporaryRoot, filename), join(destination, filename), constants.COPYFILE_EXCL);
+    }
+    console.log(`Tarball verificati in ${destination}`);
+  }
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });
 }

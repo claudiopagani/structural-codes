@@ -464,6 +464,10 @@ body:has(> .scv-root) { overflow: hidden; }
 .scv-root .table-notes > p { margin: 0 0 8px; color: #6d7583; font-family: var(--scv-font-normative); font-size: var(--scv-font-size-12); line-height: 1.4; text-align: justify; }
 .scv-root .table-asset-c7-3-i .table-scroll { overflow-x: auto; }
 .scv-root .table-asset-c7-3-i table { min-width: 1180px; table-layout: fixed; }
+.scv-root .table-scroll-fit > table { width: 100%; min-width: 0; }
+.scv-root .table-scroll-fit-auto > table:not(.table-independent-footer) { table-layout: auto; }
+.scv-root .table-scroll-fit :is(th, td) { overflow-wrap: normal; }
+.scv-root .table-asset-c8-7-6-3-ii .table-scroll-fit :is(th, td) { padding-inline: 3px; }
 .scv-root .table-notes > p:last-child { margin-bottom: 0; }
 .scv-root .figure-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
 .scv-root .figure-asset img { display: block; width: min(100%, 760px); height: auto; max-width: 100%; max-height: min(600px, 70vh); margin-inline: auto; object-fit: contain; }

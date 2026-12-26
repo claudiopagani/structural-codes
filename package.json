@@ -1,6 +1,6 @@
 {
     "name": "structural-codes",
-    "version": "0.1.0-beta.4",
+    "version": "1.0.0",
     "description": "Corpus strutturato, versionato e verificabile delle NTC 2018 e della Circolare 7/2019, predisposto per l'uso da applicazioni downstream.",
     "license": "LGPL-2.1-or-later",
     "homepage": "https://github.com/claudiopagani/structural-codes#readme",
@@ -43,11 +43,6 @@
             "types": "./dist/lib/index.d.ts",
             "import": "./dist/lib/index.js",
             "default": "./dist/lib/index.js"
-        },
-        "./solvers/masonry-mechanisms": {
-            "types": "./dist/solvers/masonry-mechanisms/index.d.ts",
-            "import": "./dist/solvers/masonry-mechanisms/index.js",
-            "default": "./dist/solvers/masonry-mechanisms/index.js"
         },
         "./corpus/manifest.json": "./corpus/manifest.json",
         "./corpus/units/*": "./corpus/units/*",
@@ -99,8 +94,9 @@
         "viewer:audit:production": "npm --prefix viewer audit --omit=dev",
         "check": "npm run validate && npm run verify:evidence && npm run typecheck && npm run lint && npm test && npm run viewer:check",
         "check:ci": "npm run validate:ci && npm run verify:evidence && npm run typecheck && npm run lint && npm test",
-        "release:verify:package": "npm run build:package && node scripts/verify-release.mjs",
-        "release:verify": "npm run check && npm run verify:evidence:release && npm run audit:production && npm run viewer:audit:production && npm run release:verify:package && npm --prefix viewer run pack:verify && npm --prefix viewer run test:consumer",
+        "release:verify:package": "node scripts/verify-release.mjs --core-only",
+        "release:verify:packages": "node scripts/verify-release.mjs",
+        "release:verify": "npm run check && npm run verify:evidence:release && npm run audit:production && npm run viewer:audit:production && node scripts/verify-release.mjs --viewer-built",
         "prepare": "npm run build:package"
     },
     "dependencies": {

@@ -8,6 +8,19 @@ export function navigationChunkWindow(lookup, targetPath) {
   };
 }
 
+/** @param {HTMLElement} pane @param {HTMLElement} target */
+export function scrollTopForTarget(pane, target) {
+  const paneTop = pane.getBoundingClientRect().top;
+  const overlays = Array.from(pane.parentElement?.querySelectorAll(".scv-mobile-search") ?? [])
+    .filter((element) => {
+      const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+      return style && style.display !== "none" && style.visibility !== "hidden" && element.getClientRects().length > 0;
+    });
+  const offset = Math.max(18, ...overlays.map((element) => element.getBoundingClientRect().bottom - paneTop + 10));
+  const top = pane.scrollTop + target.getBoundingClientRect().top - paneTop;
+  return Math.max(0, Math.min(pane.scrollHeight - pane.clientHeight, top - offset));
+}
+
 export function navigationChunkPaths(lookup, targetPath) {
   const window = navigationChunkWindow(lookup, targetPath);
   return [window.previous, window.target, window.next].filter(Boolean);

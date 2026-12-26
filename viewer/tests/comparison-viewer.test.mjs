@@ -81,6 +81,20 @@ test("i titoli del corpus non mostrano il punto separatore dopo la numerazione",
   assert.ok(withFinalNumberDot >= 60);
 });
 
+test("NTC 5.1.3.10 conserva il pedice nel titolo dell’indice e nel testo", async () => {
+  const [unit, manifest] = await Promise.all([
+    readFile(new URL("../../corpus/units/ntc2018/5.1.3.10.json", import.meta.url), "utf8").then(JSON.parse),
+    readFile(new URL("../public/data/codes/manifest.json", import.meta.url), "utf8").then(JSON.parse),
+  ]);
+  const index = JSON.parse(await readFile(new URL(`../public${manifest.documents.ntc2018.indexPath}`, import.meta.url), "utf8"));
+  assert.ok(unit.title.endsWith("q₈"));
+  assert.equal(index.units.find((entry) => entry.id === unit.id)?.title, unit.title);
+
+  const markup = renderToStaticMarkup(React.createElement("span", null, unitTitleContent(unit)));
+  const document = new JSDOM(markup).window.document;
+  assert.equal(document.querySelector(".katex .msupsub .katex-sizing")?.textContent, "8");
+});
+
 test("la matematica finale resta nel flusso della voce in tutto il corpus", async () => {
   const counts = [];
   const checkedIds = new Set();
@@ -312,10 +326,9 @@ test("su mobile ricerca e comandi occupano la testata corretta, su desktop la ba
   assert.ok(source.indexOf('className="scv-mobile-search"') < source.indexOf('className="scv-tools-toggle"'));
   assert.match(source, /className="scv-index-controls"/);
   assert.doesNotMatch(source, /scv-index-settings-toggle|SettingsIcon/);
-  assert.match(source, /querySelectorAll<HTMLElement>\("\.scv-mobile-search"\)/);
   assert.doesNotMatch(source + styles, /scv-mobile-context|contextSummary/);
   assert.match(source, /if \(auxiliaryVisible\) \{\s*scrollRequestRef\.current = requestedTargetRef\.current;\s*setAuxiliaryVisible\(false\);/);
-  assert.match(source, /getBoundingClientRect\(\)\.bottom - rootTop \+ 10/);
+  assert.match(source, /top: scrollTopForTarget\(root, target\)/);
   assert.match(styles, /\.scv-search-toolbar \{[^}]*align-items: center/);
   assert.match(styles, /\.scv-history-controls \{[^}]*align-items: center/);
   assert.match(styles, /\.scv-history-controls button \{[^}]*display: grid[^}]*place-items: center/);
@@ -343,8 +356,14 @@ test("combined usa le NTC come base e conserva tutti i contenuti Circolare", asy
   assert.match(source, /loadRelations\(manifest, dataBaseUrl\)/);
   assert.match(source, /loadDocumentIndex\(manifest, "circ2019", dataBaseUrl\)/);
   assert.match(source, /const circRecords = useMemo/);
-  assert.match(source, /function baseNumbering\(value: string\)/);
-  assert.match(source, /const fallbackSummaries = circIndex\.units\.filter\(\(summary\) => !relatedSourceIds\.has\(summary\.id\)\)/);
+  const { baseNumbering, buildCombinedPlan } = await import("../package-dist/documentNavigation.js");
+  assert.equal(baseNumbering("C5.1"), "5.1");
+  const primary = { id: "ntc:5.1", numbering: { official: "5.1" }, chunkPath: "/ntc.json" };
+  const autonomous = { id: "circ:c5.1.1", numbering: { official: "C5.1.1" }, chunkPath: "/circ.json" };
+  const related = { id: "circ:c5.2", numbering: { official: "C5.2" } };
+  const plan = buildCombinedPlan({ units: [primary] }, { units: [autonomous, related] }, [{ sourceUnitId: related.id }]);
+  assert.deepEqual(plan.fallbackSummaries, [autonomous]);
+  assert.equal(plan.primaryAnchorByFallbackId.get(autonomous.id), primary);
   assert.doesNotMatch(source, /primaryNumbers/);
   assert.match(source, /sourceUnitId === resultId/);
   assert.match(source, /const relatedByTarget = useMemo/);

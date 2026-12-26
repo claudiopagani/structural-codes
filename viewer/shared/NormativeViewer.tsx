@@ -21,7 +21,6 @@ import {
   type CrossReferenceUnit,
   type DocumentId,
   type DocumentIndex,
-  type DocumentLookup,
   type RelationEdge,
   type SearchResult,
   type TextualBacklink,
@@ -32,8 +31,9 @@ import { AlignedLabelList, BlockContent, groupAlignedLabelBlocks, hasAlphabeticL
 import { useViewerSearch } from "./searchClient";
 import { createCrossReferenceLookup, resolveCrossReference } from "./crossReferences.js";
 import { ReferencePreview, type ReferencePreviewData } from "./ReferenceTools";
-import { targetFromUrl, urlForViewerTarget, type ViewerTarget } from "./permalinks";
-import { isChunkNearRenderedWindow, navigationChunkWindow, progressiveChunkTargetsForVisibleUnit } from "./chunkNavigation.js";
+import { targetFromUrl, updateDeepLink, urlForViewerTarget, viewerHistoryEntry, withViewerHistoryEntry, type ViewerTarget } from "./permalinks";
+import { isChunkNearRenderedWindow, navigationChunkWindow, progressiveChunkTargetsForVisibleUnit, scrollTopForTarget } from "./chunkNavigation.js";
+import { baseNumbering, buildCombinedPlan, compareBaseNumbering, compareNumbering, matchingPrimarySummary, recordsForPaths, unitsForChunk, type UnitRecord } from "./documentNavigation.js";
 import { mobileIndexExpansion } from "./indexExpansion.js";
 import { buildGlobalScrubberEntries, createGlobalScrubberDragSession, globalScrubberAnnotationRatios, globalScrubberKeyboardIndex, globalScrubberRatioForId, resolveGlobalScrubberActiveId } from "./globalScrubber.js";
 import { AnnotationContextMenu, AnnotationEditor, AnnotationMarginMarker, type AnnotationEditorState, type AnnotationMenuState, type AnnotationPanelController, type AnnotationPosition, type AnnotationTargetMetadata } from "./annotations/AnnotationUi";
@@ -123,7 +123,6 @@ export interface NormativeViewerProps {
 }
 
 interface RelatedRecord { edge: RelationEdge; unit: CorpusUnit; chunk: CorpusChunk; }
-interface UnitRecord { summary: UnitSummary; unit: CorpusUnit; chunk: CorpusChunk; }
 interface NavigationEntry {
   summary: UnitSummary;
   source: DocumentId;
@@ -132,11 +131,6 @@ interface NavigationEntry {
   level: number;
   parentId: string | null;
   parentBaseNumber: string | null;
-}
-interface CombinedPlan {
-  fallbackSummaries: UnitSummary[];
-  circPathsByPrimaryPath: Map<string, Set<string>>;
-  primaryAnchorByFallbackId: Map<string, UnitSummary>;
 }
 interface CrossReferenceLookup {
   unitById: Map<string, CrossReferenceUnit>;
@@ -165,31 +159,8 @@ interface PermalinkNotice {
   placement: "above" | "below";
   status: "success" | "error";
 }
-interface ViewerHistoryEntry { session: string; index: number; scrollTop: number; }
-
-function viewerHistoryEntry(state: unknown): ViewerHistoryEntry | null {
-  if (!state || typeof state !== "object" || !("scvNavigation" in state)) return null;
-  const entry = state.scvNavigation;
-  return entry && typeof entry === "object" && "session" in entry && "index" in entry && "scrollTop" in entry
-    && typeof entry.session === "string" && typeof entry.index === "number" && typeof entry.scrollTop === "number" ? entry as ViewerHistoryEntry : null;
-}
-
-function withViewerHistoryEntry(state: unknown, entry: ViewerHistoryEntry) {
-  return { ...(state && typeof state === "object" ? state : {}), scvNavigation: entry };
-}
-
-const chunkUnitMaps = new WeakMap<CorpusChunk, Map<string, CorpusUnit>>();
 const emptyRelatedRecords: RelatedRecord[] = [];
 const emptyNavigationEntries: NavigationEntry[] = [];
-
-function unitsForChunk(chunk: CorpusChunk) {
-  let map = chunkUnitMaps.get(chunk);
-  if (!map) {
-    map = new Map(chunk.units.map((unit) => [unit.id, unit]));
-    chunkUnitMaps.set(chunk, map);
-  }
-  return map;
-}
 
 function depth(unit: UnitSummary | CorpusUnit) {
   return unit.hierarchy.ancestorIds.length;
@@ -200,18 +171,6 @@ function hasUnitContent(unit: CorpusUnit) {
     if (block.kind === "heading" || block.blockId === unit.titleBlockId) return false;
     return Boolean(block.assetId || block.text?.normalized?.trim());
   });
-}
-
-function baseNumbering(value: string) {
-  return value.replace(/^C/iu, "");
-}
-
-function compareNumbering(left: UnitSummary | CorpusUnit, right: UnitSummary | CorpusUnit) {
-  return left.numbering.sortKey.localeCompare(right.numbering.sortKey, "it", { numeric: true });
-}
-
-function compareBaseNumbering(left: UnitSummary, right: UnitSummary) {
-  return baseNumbering(left.numbering.official).localeCompare(baseNumbering(right.numbering.official), "it", { numeric: true });
 }
 
 function parentNumbering(value: string) {
@@ -225,15 +184,7 @@ function findTextUnit(root: HTMLElement | null, unitId: string) {
 }
 
 function scrollElementIntoPane(root: HTMLElement, target: HTMLElement) {
-  const top = root.scrollTop + target.getBoundingClientRect().top - root.getBoundingClientRect().top;
-  const rootTop = root.getBoundingClientRect().top;
-  const overlays = Array.from(root.parentElement?.querySelectorAll<HTMLElement>(".scv-mobile-search") ?? [])
-    .filter((element) => {
-      const style = window.getComputedStyle(element);
-      return style.display !== "none" && style.visibility !== "hidden" && element.getClientRects().length > 0;
-    });
-  const offset = Math.max(18, ...overlays.map((element) => element.getBoundingClientRect().bottom - rootTop + 10));
-  root.scrollTo({ top: Math.max(0, top - offset), behavior: "auto" });
+  root.scrollTo({ top: scrollTopForTarget(root, target), behavior: "auto" });
 }
 
 function scrollTextUnit(root: HTMLElement | null, unitId: string) {
@@ -273,11 +224,6 @@ async function writeTextClipboard(value: string) {
   } finally {
     input.remove();
   }
-}
-
-function updateDeepLink(mode: ViewerMode, target: ViewerTarget, defaultMode: ViewerMode, action: "push" | "replace" = "replace", state = window.history.state) {
-  const url = urlForViewerTarget(window.location.href, mode, defaultMode, target);
-  window.history[`${action}State`](state, "", url);
 }
 
 function documentFromUnitId(unitId: string): DocumentId {
@@ -346,52 +292,6 @@ function relationTargets(resultId: string, relations: RelationEdge[]) {
   return relations
     .filter((edge) => edge.sourceUnitId === resultId)
     .sort((left, right) => left.targetUnitId.localeCompare(right.targetUnitId, "it", { numeric: true }));
-}
-
-function matchingPrimarySummary(summary: UnitSummary, lookup: DocumentLookup) {
-  return lookup.unitByNumbering.get(baseNumbering(summary.numbering.official)) ?? null;
-}
-
-function recordsForPaths(index: DocumentIndex | null, lookup: DocumentLookup | null, paths: Set<string>, chunks: Map<string, CorpusChunk>) {
-  if (!index || !lookup) return [];
-  const records: UnitRecord[] = [];
-  for (const path of lookup.chunkPaths) {
-    if (!paths.has(path)) continue;
-    const chunk = chunks.get(path);
-    if (!chunk) continue;
-    const units = unitsForChunk(chunk);
-    for (const summary of lookup.unitsByChunkPath.get(path) ?? []) {
-      const unit = units.get(summary.id);
-      if (unit) records.push({ summary, unit, chunk });
-    }
-  }
-  return records;
-}
-
-function buildCombinedPlan(primaryIndex: DocumentIndex | null, circIndex: DocumentIndex | null, relations: RelationEdge[]): CombinedPlan {
-  const empty: CombinedPlan = { fallbackSummaries: [], circPathsByPrimaryPath: new Map(), primaryAnchorByFallbackId: new Map() };
-  if (!primaryIndex || !circIndex) return empty;
-  const relatedSourceIds = new Set(relations.map((edge) => edge.sourceUnitId));
-  const fallbackSummaries = circIndex.units.filter((summary) => !relatedSourceIds.has(summary.id));
-  const primary = [...primaryIndex.units].sort(compareBaseNumbering);
-  const circPathsByPrimaryPath = new Map<string, Set<string>>();
-  const primaryAnchorByFallbackId = new Map<string, UnitSummary>();
-  for (const fallback of fallbackSummaries) {
-    let low = 0;
-    let high = primary.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (compareBaseNumbering(primary[middle], fallback) <= 0) low = middle + 1;
-      else high = middle;
-    }
-    const anchor = primary[Math.max(0, low - 1)] ?? primary[0];
-    if (!anchor) continue;
-    primaryAnchorByFallbackId.set(fallback.id, anchor);
-    const paths = circPathsByPrimaryPath.get(anchor.chunkPath) ?? new Set<string>();
-    paths.add(fallback.chunkPath);
-    circPathsByPrimaryPath.set(anchor.chunkPath, paths);
-  }
-  return { fallbackSummaries, circPathsByPrimaryPath, primaryAnchorByFallbackId };
 }
 
 function navigationEntry(summary: UnitSummary, source = summary.document, parentId = summary.hierarchy.parentId): NavigationEntry {
@@ -1233,12 +1133,12 @@ export function NormativeViewer({ defaultMode = "combined", dataBaseUrl = "/data
     return () => { cancelled = true; };
   }, [dataBaseUrl, loadedChunks, mode, preserveActiveScrollAnchor, requiredCombinedCircPaths]);
 
-  const documentRecords = useMemo(() => recordsForPaths(index, lookup, primaryRenderedPaths, loadedChunks), [index, loadedChunks, lookup, primaryRenderedPaths]);
+  const documentRecords = useMemo(() => recordsForPaths(lookup, primaryRenderedPaths, loadedChunks), [loadedChunks, lookup, primaryRenderedPaths]);
   const fallbackIds = useMemo(() => new Set(combinedPlan.fallbackSummaries.map((summary) => summary.id)), [combinedPlan.fallbackSummaries]);
   const circRecords = useMemo(() => {
     if (mode !== "combined" || !index || !circIndex || !circLookup) return [];
     const primaryBases = new Set(index.units.map((summary) => baseNumbering(summary.numbering.official)));
-    return recordsForPaths(circIndex, circLookup, requiredCombinedCircPaths, loadedChunks).filter(({ unit }) => fallbackIds.has(unit.id) && (hasUnitContent(unit) || !primaryBases.has(baseNumbering(unit.numbering.official))));
+    return recordsForPaths(circLookup, requiredCombinedCircPaths, loadedChunks).filter(({ unit }) => fallbackIds.has(unit.id) && (hasUnitContent(unit) || !primaryBases.has(baseNumbering(unit.numbering.official))));
   }, [circIndex, circLookup, fallbackIds, index, loadedChunks, mode, requiredCombinedCircPaths]);
   const relatedByTarget = useMemo(() => {
     const grouped = new Map<string, RelatedRecord[]>();

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import katex from "katex";
 import type { AssetBundle, CorpusBlock, DocumentId, InlineSegment, TableAsset, TableCell, TextParagraph, CorpusUnit } from "./corpusData";
 import { findCrossReferences } from "./crossReferences.js";
+import { TableScroll } from "./TableScroll.js";
 import { CopyImageIcon } from "./UiIcons.js";
 import { visibleTableCaption, visibleTableCaptionInline, visibleTableNumberSuffix } from "./tableCaptions.mjs";
 
@@ -492,7 +493,7 @@ export function BlockContent({ block, assets, assetsBaseUrl = "/assets", aligned
     return (
       <figure className={`table-asset ${tableAssetClass(table.officialNumber, table.id)}`}>
         {(label || caption) && <figcaption><button type="button" className="scv-permalink-trigger scv-caption-permalink" data-scv-copy-link aria-label={`Copia link alla tabella${table.officialNumber ? ` ${table.officialNumber}` : ""}`}>{label && <strong>{label}</strong>}{caption && <span>{label ? " — " : ""}{captionInline ? renderInlineSegments(captionInline) : caption}</span>}</button></figcaption>}
-        <div className={`table-scroll ${compactTable ? "table-scroll-compact" : ""}`}><table>{table.columnWidths && <colgroup>{table.columnWidths.map((width, index) => <col style={{ width: `${width}%` }} key={`column-${index}`} />)}</colgroup>}<thead>{table.headers.map((row, rowIndex) => <tr key={`head-${rowIndex}`}>{row.map((cell, cellIndex) => { const CellTag = cell.header === false ? "td" : "th"; return <CellTag colSpan={cell.colSpan} rowSpan={cell.rowSpan} className={tableCellClass(cell)} key={`head-${rowIndex}-${cellIndex}`}><MathCell cell={cell} assetsBaseUrl={assetsBaseUrl} /></CellTag>; })}</tr>)}</thead><tbody>{renderRows(table.rows, "body")}</tbody></table>{table.footerRows && <table className="table-independent-footer">{table.footerColumnWidths && <colgroup>{table.footerColumnWidths.map((width, index) => <col style={{ width: `${width}%` }} key={`footer-column-${index}`} />)}</colgroup>}<tbody>{renderRows(table.footerRows, "footer")}</tbody></table>}</div>
+        <TableScroll table={table} compactTable={compactTable}><table>{table.columnWidths && <colgroup>{table.columnWidths.map((width, index) => <col style={{ width: `${width}%` }} key={`column-${index}`} />)}</colgroup>}<thead>{table.headers.map((row, rowIndex) => <tr key={`head-${rowIndex}`}>{row.map((cell, cellIndex) => { const CellTag = cell.header === false ? "td" : "th"; return <CellTag colSpan={cell.colSpan} rowSpan={cell.rowSpan} className={tableCellClass(cell)} key={`head-${rowIndex}-${cellIndex}`}><MathCell cell={cell} assetsBaseUrl={assetsBaseUrl} /></CellTag>; })}</tr>)}</thead><tbody>{renderRows(table.rows, "body")}</tbody></table>{table.footerRows && <table className="table-independent-footer">{table.footerColumnWidths && <colgroup>{table.footerColumnWidths.map((width, index) => <col style={{ width: `${width}%` }} key={`footer-column-${index}`} />)}</colgroup>}<tbody>{renderRows(table.footerRows, "footer")}</tbody></table>}</TableScroll>
         {notes.length > 0 && <div className="table-notes"><span className="scv-note-rule" aria-hidden="true" />{notes.map(({ text, inline }) => <p key={text}>{inline ? renderInlineSegments(inline) : text}</p>)}<span className="scv-note-rule" aria-hidden="true" /></div>}
       </figure>
     );

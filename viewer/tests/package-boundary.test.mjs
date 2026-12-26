@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { verifyInventory } from "../../scripts/lib/release-inventory.mjs";
 
 const testsRoot = dirname(fileURLToPath(import.meta.url));
 const viewerRoot = dirname(testsRoot);
@@ -36,6 +37,8 @@ test("i tarball rispettano il boundary core/viewer", async () => {
   ];
 
   assert.equal(rootFiles.some((path) => path.startsWith("viewer/")), false);
+  assert.equal(rootFiles.some((path) => path.startsWith("dist/solvers/")), false);
+  assert.equal(Object.keys(rootPackage.exports).some((path) => path.startsWith("./solvers/")), false);
   for (const path of requiredViewerFiles) assert.equal(viewerFiles.includes(path), true, `file pubblico assente: ${path}`);
   assert.equal(viewerFiles.some((path) => path.includes("corpus/units/") || path.includes("corpus/assets/")), false);
   assert.equal(viewerFiles.some((path) => path.includes("pdfjs-dist") || path.startsWith("worker/") || path.startsWith("app/")), false);
@@ -47,6 +50,16 @@ test("i tarball rispettano il boundary core/viewer", async () => {
   assert.equal(Object.prototype.hasOwnProperty.call(viewerPackage.dependencies, "vinext"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(viewerPackage.dependencies, "@cloudflare/vite-plugin"), false);
   assert.equal(rootPackage.dependencies.react, undefined);
+});
+
+test("l'inventario accetta stable e RC e richiede la versione corrispondente", () => {
+  for (const version of ["1.0.0", "1.0.0-rc.1"]) {
+    const manifest = { name: "structural-codes", version };
+    const record = { ...manifest, files: [{ path: "dist/index.js" }] };
+    assert.deepEqual(verifyInventory(record, "pack", manifest, ["dist/index.js"]), ["dist/index.js"]);
+    assert.throws(() => verifyInventory(record, "pack", { ...manifest, version: "0.1.0" }, []), /package inatteso/);
+    assert.throws(() => verifyInventory({ ...record, files: [{ path: "dist/solvers/index.js" }] }, "pack", manifest, []), /file vietati/);
+  }
 });
 
 test("il core React-free non è una dipendenza inversa del package viewer", async () => {

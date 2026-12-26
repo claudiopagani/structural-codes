@@ -5,6 +5,24 @@ export type ViewerTarget =
   | { kind: "block"; unitId: string; blockId: string }
   | { kind: "asset"; unitId: string; assetId: string; assetKind?: "formula" | "table" | "figure" };
 
+export interface ViewerHistoryEntry { session: string; index: number; scrollTop: number; }
+
+export function viewerHistoryEntry(state: unknown): ViewerHistoryEntry | null {
+  if (!state || typeof state !== "object" || !("scvNavigation" in state)) return null;
+  const entry = state.scvNavigation;
+  return entry && typeof entry === "object" && "session" in entry && "index" in entry && "scrollTop" in entry
+    && typeof entry.session === "string" && typeof entry.index === "number" && typeof entry.scrollTop === "number" ? entry as ViewerHistoryEntry : null;
+}
+
+export function withViewerHistoryEntry(state: unknown, entry: ViewerHistoryEntry) {
+  return { ...(state && typeof state === "object" ? state : {}), scvNavigation: entry };
+}
+
+export function updateDeepLink(mode: ViewerMode, target: ViewerTarget, defaultMode: ViewerMode, action: "push" | "replace" = "replace", state = window.history.state) {
+  const url = urlForViewerTarget(window.location.href, mode, defaultMode, target);
+  window.history[`${action}State`](state, "", url);
+}
+
 export function targetFromUrl(url: URL): ViewerTarget | null {
   const unitId = url.searchParams.get("unit");
   if (!unitId) return null;

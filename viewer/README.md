@@ -15,6 +15,14 @@ Next/Vinext o `pdfjs-dist`.
 
 ## Viewer React
 
+Installare i due package della stessa release in un progetto React 19:
+
+```bash
+npm install structural-codes@1.0.0 structural-codes-viewer@1.0.0
+npx structural-codes-viewer --profile reader --versioned \
+  --output public/data/codes --assets public/assets/structural-codes
+```
+
 ```tsx
 import { NormativeViewer, type AuxiliaryPanelContext } from "structural-codes-viewer";
 import "structural-codes-viewer/styles.css";
@@ -27,6 +35,7 @@ export function Normativa() {
   return <NormativeViewer
     defaultMode="combined"
     dataBaseUrl="/data/codes"
+    assetsBaseUrl="/assets/structural-codes"
     auxiliaryPanel={(context) => <Panel context={context} />}
     auxiliaryPanelModes={["ntc", "circ", "combined"]}
   />;
@@ -43,22 +52,25 @@ composizione standalone. Sono pubblici anche `./annotations`, `./corpus-data`,
 ## Artefatti
 
 ```bash
-npm run sync:corpus
+npm --prefix viewer run sync:corpus
 ```
 
-Il comando genera sotto `viewer/public/data/codes/` manifest, indici documento,
-chunk, relazioni, riferimenti e indice di ricerca. `viewer/public/` è ignorato
-da Git e rigenerabile dal corpus canonico.
+Dal repository, il comando genera manifest, indici, chunk e relazioni in
+`viewer/public/data/codes/`. Il generatore legge il package `structural-codes`
+installato e scrive i file generati nelle directory indicate.
 
-Un consumer può usare la CLI inclusa:
+- `--profile reader` genera chunk v3 con testo normalizzato, matematica e
+  riferimenti alle pagine. Il profilo `editorial`, predefinito per la CLI,
+  genera chunk v2 con testo raw ed evidence completa.
+- `--versioned` scrive JSON e indici sotto un percorso associato al contenuto.
+  Il nuovo `manifest.json` viene scritto dopo gli artefatti. Gli snapshot
+  precedenti possono essere conservati dal deploy per le sessioni già aperte.
+- `--compress`, con `--versioned`, produce copie Brotli e gzip accanto ai JSON.
+  Il build standalone configura Vinext per servirle. Su altri host abilitare
+  la negoziazione delle varianti sul server o sul CDN.
 
-```bash
-npx structural-codes-viewer --source structural-codes \
-  --output public/data/codes --assets public/assets
-```
-
-Il package viewer non include il corpus completo: il generatore legge il
-package `structural-codes` installato nel consumer.
+Quando si pubblicano i dati e le immagini in sottodirectory diverse, usare i
+rispettivi URL in `dataBaseUrl` e `assetsBaseUrl`.
 
 ## Standalone
 
@@ -86,9 +98,9 @@ npm --prefix viewer run test:consumer
 ```
 
 `viewer:check` costruisce app e libreria ed esegue i test del viewer e del boundary.
-`pack:verify` mostra il contenuto del tarball. `test:consumer` crea tarball
-reali dei due package, li installa in una nuova app Next e verifica l'API
-pubblica del viewer, inclusa l'integrazione tramite `auxiliaryPanel`.
+`pack:verify` mostra il contenuto del tarball. `test:consumer` verifica entrambi
+i tarball installandoli in una nuova app Next. Esegue la CLI, controlla la
+conservazione di una risorsa del consumer e recupera un paragrafo via HTTP.
 
 Il tarball contiene soltanto `package-dist/`, README, licenza, notice e
 manifest. Restano fuori `app/`, test, PDF, corpus completo, `.env` e output

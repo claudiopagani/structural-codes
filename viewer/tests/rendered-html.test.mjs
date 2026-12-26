@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -33,8 +34,11 @@ test("renderizza il viewer comparato come unica superficie applicativa", async (
 
 test("gli artefatti lazy coincidono con corpus, asset e relazioni canonici", async () => {
   const manifest = await dataJson("/data/codes/manifest.json");
+  const core = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
   assert.equal(manifest.formatVersion, 2);
-  assert.equal(manifest.structuralCodesVersion, "0.1.0-beta.4");
+  assert.equal(manifest.structuralCodesVersion, core.version);
+  assert.equal(manifest.chunkProfile, "reader");
+  assert.match(manifest.searchIndexPath, /^\/data\/codes\/snapshots\/[a-f0-9]{64}\/search-index\.json$/u);
   assert.equal(manifest.schemaVersion, "2.0.0-alpha.3");
   assert.equal(manifest.stats.units, 1745);
   assert.equal(manifest.stats.blocks, 11057);
@@ -60,7 +64,11 @@ test("gli artefatti lazy coincidono con corpus, asset e relazioni canonici", asy
       chunkPaths.map(async (path) => {
         const bytes = await readFile(new URL(`../public${path}`, import.meta.url));
         assert.ok(bytes.length <= 1_500_000, `${path} supera la soglia di chunk`);
-        return [path, JSON.parse(bytes.toString("utf8"))];
+        const chunk = JSON.parse(bytes.toString("utf8"));
+        assert.equal(chunk.formatVersion, 3);
+        assert.equal(chunk.units.some((unit) => unit.blocks.some((block) => block.text?.raw !== undefined)), false);
+        assert.equal(chunk.units.some((unit) => unit.blocks.some((block) => block.evidence?.transformations !== undefined)), false);
+        return [path, chunk];
       }),
     ),
   );
@@ -73,6 +81,7 @@ test("gli artefatti lazy coincidono con corpus, asset e relazioni canonici", asy
   const c8742 = chunks.get(c8742Summary?.chunkPath)?.units.find((unit) => unit.id === c8742Summary.id);
   assert.equal(c8742?.title, "CRITERI PER GLI INTERVENTI DI CONSOLIDAMENTO DEGLI EDIFICI IN CALCESTRUZZO");
   assert.deepEqual(c8742?.blocks.map((block) => block.kind), ["heading", "paragraph"]);
+  assert.ok(c8742.blocks.every((block) => Number.isInteger(block.evidence.pdfPage)));
   const units = [...chunks.values()].flatMap(({ units }) => units);
   assert.equal(units.length, 1745);
   assert.equal(
@@ -107,5 +116,15 @@ test("gli artefatti lazy coincidono con corpus, asset e relazioni canonici", asy
     const image = await readFile(new URL(`../public/assets/${figure.imagePath}`, import.meta.url));
     assert.equal(createHash("sha256").update(image).digest("hex"), figure.sha256);
   }
+});
 
+test("l'indice di ricerca ha varianti HTTP lossless Brotli e gzip", async () => {
+  const manifest = await dataJson("/data/codes/manifest.json");
+  const original = new URL(`../public${manifest.searchIndexPath}`, import.meta.url);
+  const [bytes, compressedBr, compressedGzip] = await Promise.all([
+    readFile(original), readFile(new URL(`${original.href}.br`)), readFile(new URL(`${original.href}.gz`)),
+  ]);
+  assert.deepEqual(brotliDecompressSync(compressedBr), bytes);
+  assert.deepEqual(gunzipSync(compressedGzip), bytes);
+  assert.ok(compressedBr.length < bytes.length && compressedGzip.length < bytes.length);
 });

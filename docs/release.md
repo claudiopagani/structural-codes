@@ -1,86 +1,66 @@
 # Release npm
 
-Structural Codes usa SemVer con prerelease. La versione corrente pubblicata su npm è
-`0.1.0-beta.4`: corpus e software sono pubblicamente ispezionabili, mentre
-schema e API possono ancora ricevere cambi breaking dichiarati.
-Le versioni degli schemi canonici restano indipendenti dalla versione npm.
+`structural-codes` e `structural-codes-viewer` hanno lo stesso numero di
+versione. Il tag Git `v<versione>` identifica i sorgenti della coppia di
+package. Le versioni del corpus, degli schemi e degli artefatti rimangono
+indipendenti. Il manifest del corpus registra lo stato della revisione
+editoriale.
 
-## Gate completo
+## Preparare la release
 
-Da un clone pulito con evidence locale disponibile e verificata:
+Con Node.js 22.13+ nel ramo 22 oppure Node.js 24+:
 
 ```bash
 npm ci
-npm run check
-npm run release:verify
-npm --prefix viewer run pack:verify
-npm --prefix viewer run test:consumer
+npm run viewer:install
 ```
 
-Controlli aggiuntivi espliciti:
+Per il gate locale, se PDF e campioni verificati sono assenti, acquisirli dal
+registro e generare l’evidence richiesta da `fixtures/evidence/official-page-samples.v1.json`:
 
 ```bash
-npm pack --dry-run
-npm --prefix viewer pack --dry-run
+npm run acquire:source -- --source gu-so8-2018-ntc --download
+npm run acquire:source -- --source circ-7-2019 --download
+npm run acquire:source -- --source gu-sg69-2023-dm-ntc-amendment --download
+npm run extract:evidence -- --source gu-so8-2018-ntc --pages 58-58
+npm run extract:evidence -- --source circ-7-2019 --pages 55-55
 ```
 
-`release:verify` non pubblica. Valida sorgenti, corpus ed evidence; esegue
-typecheck, lint, test e audit; costruisce il package core; confronta dry-run e
-tarball reale; installa il tarball in un consumer temporaneo e verifica runtime
-e tipi.
-
-Il viewer aggiunge build, test applicativi, controllo del boundary, tarball e
-consumer Next reale. Il consumer deve importare:
-
-- `structural-codes-viewer`;
-- `structural-codes-viewer/styles.css`;
-- `structural-codes-viewer/annotations`;
-- `structural-codes-viewer/corpus-data`.
-
-## Inventario dei package
-
-Il tarball `structural-codes` contiene soltanto build ESM/tipi, schema, corpus,
-source registry, README, licenza, notice e manifest.
-
-Il tarball `structural-codes-viewer` contiene soltanto `package-dist/`, README,
-licenza, notice e manifest. Non deve contenere route/app standalone, server,
-`.env`, cache, PDF, test o output di sviluppo.
-
-Nessun package deve dipendere da file `.local`.
-
-## Criteri alpha → beta
-
-La promozione a beta richiede tutti i seguenti elementi:
-
-- schema del corpus sufficientemente stabile e migrazioni breaking residue
-  identificate;
-- API pubbliche dei due package sufficientemente stabili;
-- boundary core/viewer e componenti shared coperti da test;
-- release verification completa e ripetibile da clone pulito;
-- consumer test reale per viewer, annotazioni e pannello ausiliario;
-- documentazione corrente di corpus, viewer e API di integrazione;
-- assenza di debiti architetturali critici o contratti pubblici non implementati;
-- assenza di secret e di dipendenze da file locali non distribuiti;
-- tarball ispezionati e licenze incluse;
-- issue bloccanti di release esplicitamente risolte o documentate.
-
-`beta` misura soltanto la stabilità del progetto open-source.
-
-## Stable
-
-Una release stable richiede API, schema e formato dei package governati secondo
-SemVer, compatibilità documentata e gate consolidati. La stabilità software non
-costituisce certificazione, approvazione ufficiale o fonte normativa.
-
-## Pubblicazione manuale
-
-La beta.4 è stata pubblicata il 7 novembre 2026 dopo il gate completo, il login
-npm, la verifica dei nomi e l'autorizzazione esplicita. I comandi usati sono:
+## Costruire e verificare
 
 ```bash
-npm publish ./structural-codes-0.1.0-beta.4.tgz --tag beta --access public
-npm publish ./structural-codes-viewer-0.1.0-beta.4.tgz --tag beta --access public
+npm run release:verify -- --pack-destination ./tmp/release-1.0.0
 ```
 
-La pubblicazione non è automatica, non crea una GitHub Release e non modifica
-gli stati editoriali del corpus.
+Il gate valida le fonti e il corpus, verifica i campioni locali, esegue lint,
+typecheck, test e audit di produzione. Verifica gli inventari dei due tarball
+reali e prova gli stessi file in consumer temporanei. L’app Next importa il
+viewer e le annotazioni, genera gli artefatti e serve un paragrafo via HTTP.
+La directory di destinazione riceve la coppia solo dopo il completamento dei
+controlli. Usare una nuova directory per ogni esecuzione.
+
+La CI verifica il codice su Linux con Node 22 e 24, e su Windows e macOS con
+Node 24. Su Node 24 prova anche i due tarball. Per la verifica dei soli package,
+con le dipendenze già installate, è disponibile `npm run release:verify:packages`.
+Il gate completo con PDF ed evidence si esegue localmente.
+
+Il tarball core contiene build ESM, tipi, corpus, schemi, registro, README,
+licenza e notice. Il tarball viewer contiene il componente React, le
+annotazioni, gli stili e il generatore con i relativi tipi e documentazione.
+
+## Pubblicare i tarball verificati
+
+Per la 1.0.0, usare i file prodotti dal gate completo sul commit destinato al tag
+`v1.0.0`:
+
+```bash
+npm publish ./tmp/release-1.0.0/structural-codes-1.0.0.tgz --tag latest
+npm publish ./tmp/release-1.0.0/structural-codes-viewer-1.0.0.tgz --tag latest
+npm dist-tag ls structural-codes
+npm dist-tag ls structural-codes-viewer
+```
+
+Per una release candidate usare il dist-tag `rc` per entrambi i package. Il tag
+`beta` conserva il canale delle prerelease beta. Prima di annunciare la release,
+verificare che npm mostri la stessa versione su entrambi i package nel canale
+previsto.

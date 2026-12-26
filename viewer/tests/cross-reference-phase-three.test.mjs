@@ -178,7 +178,8 @@ test("permalink granulari e citazioni sono stabili", async () => {
 
 test("history, permalink copiabili e modalità usano il percorso di navigazione condiviso", async () => {
   const viewer = await readFile(viewerSourceUrl, "utf8");
-  assert.match(viewer, /window\.history\[`\$\{action\}State`\]/);
+  const permalinks = await readFile(new URL("../shared/permalinks.ts", import.meta.url), "utf8");
+  assert.match(permalinks, /window\.history\[`\$\{action\}State`\]/);
   assert.match(viewer, /window\.addEventListener\("popstate", onPopState\)/);
   assert.match(viewer, /navigateViewerTarget\(viewerTargetForReference\(reference\), "push"\)/);
   assert.match(viewer, /navigator\.clipboard\?\.writeText/);

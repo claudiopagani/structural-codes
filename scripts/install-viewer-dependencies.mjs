@@ -21,6 +21,7 @@ const approved = new Map(
   }),
 );
 const found = new Map();
+const supportedScripts = [];
 
 function supportsCurrentPlatform(metadata) {
   if (!metadata.os) return true;
@@ -41,17 +42,19 @@ function packageNameFromLockPath(packagePath) {
 }
 
 for (const [packagePath, metadata] of Object.entries(viewerLock.packages ?? {})) {
-  if (!packagePath || !metadata.hasInstallScript || !supportsCurrentPlatform(metadata)) {
+  if (!packagePath || !metadata.hasInstallScript) {
     continue;
   }
   const packageName = metadata.name ?? packageNameFromLockPath(packagePath);
-  const expectedVersion = approved.get(packageName);
-  if (expectedVersion !== metadata.version) {
+  const isApproved = approved.get(packageName) === metadata.version;
+  if (isApproved) found.set(packageName, metadata.version);
+  if (!supportsCurrentPlatform(metadata)) continue;
+  if (!isApproved) {
     throw new Error(
       `${packageName}@${metadata.version} contiene install script ma non è approvato`,
     );
   }
-  found.set(packageName, metadata.version);
+  supportedScripts.push(packageName);
 }
 
 for (const [packageName, version] of approved) {
@@ -81,5 +84,5 @@ runNpm([
   "viewer",
   "rebuild",
   "--ignore-scripts=false",
-  ...approved.keys(),
+  ...new Set(supportedScripts),
 ]);

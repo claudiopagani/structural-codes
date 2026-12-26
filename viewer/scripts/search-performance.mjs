@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { createSearchEngine } from "../shared/searchEngine.js";
 
 const viewerRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const indexPath = path.join(viewerRoot, "public", "data", "codes", "search-index.json");
+const publicRoot = path.join(viewerRoot, "public");
+const manifest = JSON.parse(await readFile(path.join(publicRoot, "data", "codes", "manifest.json"), "utf8"));
+const indexPath = path.join(publicRoot, manifest.searchIndexPath);
 const outputPath = path.resolve(process.env.SCV_SEARCH_BENCHMARK_OUTPUT || path.join(viewerRoot, "reports", "search-phase-two.json"));
 const iterations = Math.max(10, Number(process.env.SCV_SEARCH_BENCHMARK_RUNS) || 50);
 const indexBytes = await readFile(indexPath);

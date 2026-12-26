@@ -5,6 +5,7 @@ import { cpus, freemem, platform, release, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { scrollTopForTarget } from "../shared/chunkNavigation.js";
 
 const viewerRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputPath = path.resolve(process.env.SCV_BASELINE_OUTPUT || path.join(viewerRoot, "reports", "performance-baseline.json"));
@@ -16,7 +17,7 @@ const fast4g = Object.freeze({
   packetLossPercent: 0,
 });
 const modes = ["ntc", "circ", "combined"];
-const chunkPattern = /\/data\/codes\/(ntc2018|circ2019)\/chunks\/[^?#]+\.json(?:[?#]|$)/u;
+const chunkPattern = /\/data\/codes\/(?:snapshots\/[a-f0-9]+\/)?(ntc2018|circ2019)\/chunks\/[^?#]+\.json(?:[?#]|$)/u;
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -209,7 +210,7 @@ function summarizeNetwork(requests) {
   const completed = [...requests.values()].filter((request) => request.finished);
   const chunkRequests = completed.filter((request) => chunkPattern.test(request.url));
   const distinctChunkUrls = new Set(chunkRequests.map((request) => request.url));
-  const circChunkUrls = new Set(chunkRequests.filter((request) => request.url.includes("/circ2019/chunks/")).map((request) => request.url));
+  const circChunkUrls = new Set(chunkRequests.filter((request) => chunkPattern.exec(request.url)?.[1] === "circ2019").map((request) => request.url));
   const duplicates = [...distinctChunkUrls].flatMap((url) => {
     const count = chunkRequests.filter((request) => request.url === url).length;
     return count > 1 ? [{ url, count }] : [];
@@ -230,7 +231,7 @@ const measurementExpression = `async () => {
   const root = document.querySelector('.scv-text-pane');
   if (!root) throw new Error('Pannello documento non disponibile');
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  const expectedScrollTop = (target) => Math.min(root.scrollHeight - root.clientHeight, Math.max(0, target.offsetTop - 14));
+  const expectedScrollTop = (target) => (${scrollTopForTarget.toString()})(root, target);
   const reached = (target) => Math.abs(root.scrollTop - expectedScrollTop(target)) <= 1;
   const timeClick = async (button) => {
     const id = button.dataset.indexUnit;
@@ -427,7 +428,7 @@ async function main() {
         runsPerScenario: 1,
         initialLoadBoundary: "viewer ready followed by 1500 ms with no in-flight network requests",
         transferredBytesSource: "Chrome DevTools Protocol Network.loadingFinished.encodedDataLength",
-        clickBoundary: "HTMLElement.click() to first requestAnimationFrame where scrollTop reaches clamp(target.offsetTop - 14 px) (±1 px)",
+        clickBoundary: "HTMLElement.click() to first frame within 1 px of the viewer's scroll target",
         scrollBoundary: "120 requestAnimationFrame steps in the document pane",
         longTaskThresholdMs: 50,
       },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { isChunkNearRenderedWindow, navigationChunkPaths, navigationChunkWindow, primarySummaryForVisibleUnit, progressiveChunkTargetsForVisibleUnit } from "../shared/chunkNavigation.js";
+import { isChunkNearRenderedWindow, navigationChunkPaths, navigationChunkWindow, primarySummaryForVisibleUnit, progressiveChunkTargetsForVisibleUnit, scrollTopForTarget } from "../shared/chunkNavigation.js";
 
 const viewerSourceUrl = new URL("../shared/NormativeViewer.tsx", import.meta.url);
 
@@ -47,7 +47,24 @@ test("il target viene montato prima dei vicini e prepend/append preservano targe
   assert.match(source, /if \(generation === navigationGenerationRef\.current\) preserveActiveScrollAnchor\(generation\)/);
   assert.match(source, /root\.scrollTop \+= nextTop - pendingAnchor\.top/);
   assert.match(source, /pendingAnchor\.generation === navigationGenerationRef\.current/);
-  assert.match(source, /root\.scrollTop \+ target\.getBoundingClientRect\(\)\.top - root\.getBoundingClientRect\(\)\.top/);
+  assert.match(source, /top: scrollTopForTarget\(root, target\)/);
+});
+
+test("lo scroll tiene conto della ricerca mobile e dei limiti del pannello", () => {
+  const mobileSearch = {
+    ownerDocument: { defaultView: { getComputedStyle: () => ({ display: "block", visibility: "visible" }) } },
+    getClientRects: () => [{}],
+    getBoundingClientRect: () => ({ bottom: 86 }),
+  };
+  const pane = {
+    parentElement: { querySelectorAll: (selector) => selector === ".scv-mobile-search" ? [mobileSearch] : [] },
+    getBoundingClientRect: () => ({ top: 20 }),
+    scrollTop: 100, scrollHeight: 500, clientHeight: 200,
+  };
+  const target = (top) => ({ getBoundingClientRect: () => ({ top }) });
+  assert.equal(scrollTopForTarget(pane, target(170)), 174);
+  assert.equal(scrollTopForTarget(pane, target(600)), 300);
+  assert.equal(scrollTopForTarget(pane, target(-100)), 0);
 });
 
 test("il prefetch segue il chunk attivo e non dilata automaticamente la finestra montata", async () => {

@@ -1,15 +1,17 @@
-import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { once } from "node:events";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const viewerRoot = new URL("../", import.meta.url);
 const repositoryRoot = new URL("../../", import.meta.url);
-const viewerDirectory = decodeURIComponent(viewerRoot.pathname).replace(/^\//u, "").replaceAll("/", "\\");
-const repositoryDirectory = decodeURIComponent(repositoryRoot.pathname).replace(/^\//u, "").replaceAll("/", "\\");
+const repositoryDirectory = fileURLToPath(repositoryRoot);
 const { devDependencies } = JSON.parse(await readFile(new URL("package.json", viewerRoot), "utf8"));
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const temporaryRoot = await mkdtemp(join(tmpdir(), "structural-codes-viewer-consumer-"));
 
 function npm(args, cwd) {
   const npmExecPath = process.env.npm_execpath;
@@ -24,24 +26,33 @@ function npm(args, cwd) {
   return result.stdout;
 }
 
+const [, , corePack, viewerPack] = process.argv;
+if (!corePack && !viewerPack) {
+  console.log(npm(["run", "release:verify:packages"], repositoryDirectory));
+  process.exit(0);
+}
+if (!corePack || !viewerPack) throw new Error("Specificare entrambi i tarball, core e viewer.");
+
+const temporaryRoot = await mkdtemp(join(tmpdir(), "structural-codes-viewer-consumer-"));
+let server;
 try {
-  npm(["run", "build:library"], viewerDirectory);
-  const viewerPack = JSON.parse(npm(["pack", "--json", "--pack-destination", temporaryRoot], viewerDirectory))[0].filename;
-  const corePack = JSON.parse(npm(["pack", "--json", "--pack-destination", temporaryRoot], repositoryDirectory))[0].filename;
   const consumer = join(temporaryRoot, "consumer");
   await mkdir(join(consumer, "app"), { recursive: true });
   await writeFile(join(consumer, "package.json"), JSON.stringify({
     name: "scv-clean-consumer",
     private: true,
-    scripts: { build: "next build" },
+    scripts: {
+      build: "next build",
+      "generate:corpus": "structural-codes-viewer --profile reader --versioned",
+    },
     dependencies: {
-      "structural-codes": `file:${join(temporaryRoot, corePack)}`,
-      "structural-codes-viewer": `file:${join(temporaryRoot, viewerPack)}`,
+      "structural-codes": `file:${resolve(corePack)}`,
+      "structural-codes-viewer": `file:${resolve(viewerPack)}`,
       next: devDependencies.next,
       react: devDependencies.react,
       "react-dom": devDependencies["react-dom"],
     },
-    devDependencies: { typescript: "5.9.3", "@types/node": "22.19.19", "@types/react": "19.2.14", "@types/react-dom": "19.2.3" },
+    devDependencies: Object.fromEntries(["typescript", "@types/node", "@types/react", "@types/react-dom"].map((name) => [name, devDependencies[name]])),
   }, null, 2));
   await writeFile(join(consumer, "app", "layout.tsx"), `import "structural-codes-viewer/styles.css";\nexport default function RootLayout({ children }: { children: React.ReactNode }) { return <html lang="it"><body>{children}</body></html>; }\n`);
   await writeFile(join(consumer, "app", "viewer-client.tsx"), `"use client";
@@ -57,20 +68,56 @@ export default function Page() { return <PublicViewerApiSmoke />; }
   await writeFile(join(consumer, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, jsx: "preserve", module: "esnext", moduleResolution: "bundler", noEmit: true, allowJs: false }, include: ["**/*.ts", "**/*.tsx"] }, null, 2));
   await writeFile(join(consumer, "next.config.mjs"), "export default {};\n");
   npm(["install", "--ignore-scripts", "--no-audit", "--no-fund"], consumer);
+  const consumerAsset = join(consumer, "public", "assets", "consumer.txt");
+  await mkdir(join(consumer, "public", "assets"), { recursive: true });
+  await writeFile(consumerAsset, "Risorsa del consumer");
+  npm(["run", "generate:corpus"], consumer);
+  assert.equal(await readFile(consumerAsset, "utf8"), "Risorsa del consumer");
   npm(["run", "build"], consumer);
+  server = spawn(process.execPath, [join(consumer, "node_modules", "next", "dist", "bin", "next"), "start", "--hostname", "127.0.0.1", "--port", "0"], {
+    cwd: consumer, stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+  });
+  let serverOutput = "";
+  let serverError;
+  server.stdout.on("data", (data) => { serverOutput += data; });
+  server.stderr.on("data", (data) => { serverOutput += data; });
+  server.on("error", (error) => { serverError = error; });
+  let baseUrl;
+  for (let attempt = 0; attempt < 150 && server.exitCode === null && !serverError; attempt += 1) {
+    baseUrl = serverOutput.match(/http:\/\/127\.0\.0\.1:[1-9]\d*/u)?.[0];
+    if (baseUrl && /Ready in/u.test(serverOutput)) break;
+    await delay(100);
+  }
+  if (!baseUrl || !/Ready in/u.test(serverOutput)) throw new Error(`Avvio del consumer fallito: ${serverError ?? serverOutput}`);
   await writeFile(join(consumer, "consumer.mjs"), `
 import assert from "node:assert/strict";
 import { IndexedDbAnnotationStore } from "structural-codes-viewer/annotations";
-import { resolveDataPath } from "structural-codes-viewer/corpus-data";
+import { loadManifest, loadDocumentIndex, loadChunk } from "structural-codes-viewer/corpus-data";
 assert.equal(typeof new IndexedDbAnnotationStore().listAnnotations, "function");
-assert.equal(typeof resolveDataPath, "function");
+const baseUrl = process.argv[2];
+const dataUrl = baseUrl + "/data/codes";
+const manifest = await loadManifest(dataUrl);
+const index = await loadDocumentIndex(manifest, "ntc2018", dataUrl);
+const target = index.units.find((unit) => unit.numbering.official === "4.1");
+assert.ok(target);
+const chunk = await loadChunk(target.chunkPath, dataUrl);
+assert.ok(chunk.units.find((unit) => unit.id === target.id)?.blocks.length);
+const page = await fetch(baseUrl + "/?unit=" + encodeURIComponent(target.id));
+assert.equal(page.status, 200);
+assert.match(await page.text(), /scv-root/);
+assert.equal(await (await fetch(baseUrl + "/assets/consumer.txt")).text(), "Risorsa del consumer");
 `);
-  const runtime = spawnSync(process.execPath, ["consumer.mjs"], { cwd: consumer, encoding: "utf8", stdio: "inherit" });
+  const runtime = spawnSync(process.execPath, ["consumer.mjs", baseUrl], { cwd: consumer, encoding: "utf8", stdio: "inherit", timeout: 30_000 });
   if (runtime.error) throw runtime.error;
   if (runtime.status !== 0) throw new Error(`consumer runtime ha restituito ${runtime.status}`);
   const installedPackage = JSON.parse(await readFile(join(consumer, "node_modules", "structural-codes-viewer", "package.json"), "utf8"));
   if (installedPackage.dependencies?.react || installedPackage.dependencies?.["react-dom"] || installedPackage.dependencies?.["pdfjs-dist"]) throw new Error("consumer ha ricevuto React o PDF runtime dal package viewer");
   console.log(JSON.stringify({ consumer, viewerPack, corePack, status: "ok", react: "peer", pdfjs: "absent from runtime dependencies" }, null, 2));
 } finally {
+  if (server?.pid && server.exitCode === null && server.signalCode === null) {
+    const closed = once(server, "close");
+    server.kill();
+    await closed;
+  }
   await rm(temporaryRoot, { recursive: true, force: true });
 }
