@@ -15,8 +15,9 @@ const directStylesheetInDev = {
 };
 
 export default defineConfig({
-  server: isCodexSeatbeltSandbox
-    ? { watch: { useFsEvents: false, usePolling: true } }
-    : undefined,
+  server: {
+    port: 3000,
+    watch: isCodexSeatbeltSandbox ? { useFsEvents: false, usePolling: true } : undefined,
+  },
   plugins: [vinext(), directStylesheetInDev],
 });

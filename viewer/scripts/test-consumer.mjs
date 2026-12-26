@@ -7,6 +7,7 @@ const viewerRoot = new URL("../", import.meta.url);
 const repositoryRoot = new URL("../../", import.meta.url);
 const viewerDirectory = decodeURIComponent(viewerRoot.pathname).replace(/^\//u, "").replaceAll("/", "\\");
 const repositoryDirectory = decodeURIComponent(repositoryRoot.pathname).replace(/^\//u, "").replaceAll("/", "\\");
+const { devDependencies } = JSON.parse(await readFile(new URL("package.json", viewerRoot), "utf8"));
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const temporaryRoot = await mkdtemp(join(tmpdir(), "structural-codes-viewer-consumer-"));
 
@@ -36,9 +37,9 @@ try {
     dependencies: {
       "structural-codes": `file:${join(temporaryRoot, corePack)}`,
       "structural-codes-viewer": `file:${join(temporaryRoot, viewerPack)}`,
-      next: "16.3.2",
-      react: "19.2.8",
-      "react-dom": "19.2.8",
+      next: devDependencies.next,
+      react: devDependencies.react,
+      "react-dom": devDependencies["react-dom"],
     },
     devDependencies: { typescript: "5.9.3", "@types/node": "22.19.19", "@types/react": "19.2.14", "@types/react-dom": "19.2.3" },
   }, null, 2));
